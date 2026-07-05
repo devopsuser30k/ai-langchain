@@ -453,7 +453,10 @@ def _convert_delta_to_message_chunk(
                 for rtc in raw_tool_calls
             ]
         except KeyError:
-            pass
+            logger.debug(
+                "Skipping malformed tool call chunk due to missing key.",
+                exc_info=True,
+            )
 
     if role == "user" or default_class == HumanMessageChunk:
         return HumanMessageChunk(content=content, id=id_)
@@ -4816,7 +4819,10 @@ def _construct_lc_result_from_responses_api(
                 parsed = parsed_dict
             additional_kwargs["parsed"] = parsed
         except json.JSONDecodeError:
-            pass
+            logger.debug(
+                "Failed to parse structured output text as JSON.",
+                exc_info=True,
+            )
 
     message = AIMessage(
         content=content_blocks,

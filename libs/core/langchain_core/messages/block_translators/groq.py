@@ -1,12 +1,15 @@
 """Derivations of standard content blocks from Groq content."""
 
 import json
+import logging
 import re
 from typing import Any
 
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.messages import content as types
 from langchain_core.messages.base import _extract_reasoning_from_additional_kwargs
+
+logger = logging.getLogger(__name__)
 
 
 def _populate_extras(
@@ -66,6 +69,11 @@ def _convert_to_v1_from_groq(message: AIMessage) -> list[types.ContentBlock]:
                         try:
                             args = _parse_code_json(arguments)
                         except ValueError:
+                            logger.debug(
+                                "Failed to parse executed_tool arguments "
+                                "as code JSON: %r",
+                                arguments,
+                            )
                             continue
                     elif (
                         executed_tool.get("type") == "function"

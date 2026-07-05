@@ -1,5 +1,6 @@
 """Callback Handler that tracks `AIMessage.usage_metadata`."""
 
+import logging
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -13,6 +14,8 @@ from langchain_core.messages import AIMessage
 from langchain_core.messages.ai import UsageMetadata, add_usage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.tracers.context import register_configure_hook
+
+logger = logging.getLogger(__name__)
 
 
 class UsageMetadataCallbackHandler(BaseCallbackHandler):
@@ -64,7 +67,11 @@ class UsageMetadataCallbackHandler(BaseCallbackHandler):
                     usage_metadata = message.usage_metadata
                     model_name = message.response_metadata.get("model_name")
             except AttributeError:
-                pass
+                logger.debug(
+                    "Unexpected AttributeError while extracting usage "
+                    "metadata from generation.",
+                    exc_info=True,
+                )
 
         # update shared state behind lock
         if usage_metadata and model_name:

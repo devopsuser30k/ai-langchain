@@ -338,7 +338,10 @@ def _convert_chunk_to_message_chunk(
                         )
                     )
             except KeyError:
-                pass
+                logger.debug(
+                    "Skipping malformed tool call chunk due to missing key.",
+                    exc_info=True,
+                )
         else:
             tool_call_chunks = []
         if token_usage := chunk.get("usage"):

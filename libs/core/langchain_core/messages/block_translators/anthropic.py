@@ -1,11 +1,14 @@
 """Derivations of standard content blocks from Anthropic content."""
 
 import json
+import logging
 from collections.abc import Iterator
 from typing import Any, cast
 
 from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.messages import content as types
+
+logger = logging.getLogger(__name__)
 
 
 def _populate_extras(
@@ -357,7 +360,10 @@ def _convert_to_v1_from_anthropic(message: AIMessage) -> list[types.ContentBlock
                             if isinstance(input_, dict):
                                 server_tool_call["args"] = input_
                         except json.JSONDecodeError:
-                            pass
+                            logger.debug(
+                                "Failed to parse partial_json for tool_use block: %r",
+                                block.get("partial_json"),
+                            )
 
                     if "index" in block:
                         server_tool_call["index"] = block["index"]
@@ -408,7 +414,11 @@ def _convert_to_v1_from_anthropic(message: AIMessage) -> list[types.ContentBlock
                             if isinstance(input_, dict):
                                 server_tool_call["args"] = input_
                         except json.JSONDecodeError:
-                            pass
+                            logger.debug(
+                                "Failed to parse partial_json for "
+                                "mcp_tool_use block: %r",
+                                block.get("partial_json"),
+                            )
 
                     if "name" in block:
                         server_tool_call["extras"] = {"tool_name": block["name"]}

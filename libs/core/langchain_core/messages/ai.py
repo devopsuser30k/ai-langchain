@@ -626,7 +626,10 @@ class AIMessageChunk(AIMessage, BaseMessageChunk):
                             self.content[idx]["type"] = "server_tool_call"  # type: ignore[index]
                             self.content[idx]["args"] = args  # type: ignore[index]
                     except json.JSONDecodeError:
-                        pass
+                        logger.debug(
+                            "Failed to parse server tool call args as JSON: %r",
+                            args_str,
+                        )
         return self
 
     @overload  # type: ignore[override]  # summing BaseMessages gives ChatPromptTemplate
