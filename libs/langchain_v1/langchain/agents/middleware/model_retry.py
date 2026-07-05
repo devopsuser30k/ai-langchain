@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import time
 from typing import TYPE_CHECKING
 
 from langchain_core.messages import AIMessage
@@ -11,8 +9,8 @@ from langchain_core.messages import AIMessage
 from langchain.agents.middleware._retry import (
     OnFailure,
     RetryOn,
-    calculate_delay,
-    should_retry_exception,
+    aexecute_with_retry,
+    execute_with_retry,
     validate_retry_params,
 )
 from langchain.agents.middleware.types import (
@@ -228,38 +226,16 @@ class ModelRetryMiddleware(AgentMiddleware[AgentState[ResponseT], ContextT, Resp
         Raises:
             RuntimeError: If the retry loop completes without returning. (This should not happen.)
         """
-        # Initial attempt + retries
-        for attempt in range(self.max_retries + 1):
-            try:
-                return handler(request)
-            except Exception as exc:
-                attempts_made = attempt + 1  # attempt is 0-indexed
-
-                # Check if we should retry this exception
-                if not should_retry_exception(exc, self.retry_on):
-                    # Exception is not retryable, handle failure immediately
-                    return self._handle_failure(exc, attempts_made)
-
-                # Check if we have more retries left
-                if attempt < self.max_retries:
-                    # Calculate and apply backoff delay
-                    delay = calculate_delay(
-                        attempt,
-                        backoff_factor=self.backoff_factor,
-                        initial_delay=self.initial_delay,
-                        max_delay=self.max_delay,
-                        jitter=self.jitter,
-                    )
-                    if delay > 0:
-                        time.sleep(delay)
-                    # Continue to next retry
-                else:
-                    # No more retries, handle failure
-                    return self._handle_failure(exc, attempts_made)
-
-        # Unreachable: loop always returns via handler success or _handle_failure
-        msg = "Unexpected: retry loop completed without returning"
-        raise RuntimeError(msg)
+        return execute_with_retry(
+            lambda: handler(request),
+            max_retries=self.max_retries,
+            retry_on=self.retry_on,
+            on_failure=self._handle_failure,
+            backoff_factor=self.backoff_factor,
+            initial_delay=self.initial_delay,
+            max_delay=self.max_delay,
+            jitter=self.jitter,
+        )
 
     async def awrap_model_call(
         self,
@@ -278,35 +254,13 @@ class ModelRetryMiddleware(AgentMiddleware[AgentState[ResponseT], ContextT, Resp
         Raises:
             RuntimeError: If the retry loop completes without returning. (This should not happen.)
         """
-        # Initial attempt + retries
-        for attempt in range(self.max_retries + 1):
-            try:
-                return await handler(request)
-            except Exception as exc:
-                attempts_made = attempt + 1  # attempt is 0-indexed
-
-                # Check if we should retry this exception
-                if not should_retry_exception(exc, self.retry_on):
-                    # Exception is not retryable, handle failure immediately
-                    return self._handle_failure(exc, attempts_made)
-
-                # Check if we have more retries left
-                if attempt < self.max_retries:
-                    # Calculate and apply backoff delay
-                    delay = calculate_delay(
-                        attempt,
-                        backoff_factor=self.backoff_factor,
-                        initial_delay=self.initial_delay,
-                        max_delay=self.max_delay,
-                        jitter=self.jitter,
-                    )
-                    if delay > 0:
-                        await asyncio.sleep(delay)
-                    # Continue to next retry
-                else:
-                    # No more retries, handle failure
-                    return self._handle_failure(exc, attempts_made)
-
-        # Unreachable: loop always returns via handler success or _handle_failure
-        msg = "Unexpected: retry loop completed without returning"
-        raise RuntimeError(msg)
+        return await aexecute_with_retry(
+            lambda: handler(request),
+            max_retries=self.max_retries,
+            retry_on=self.retry_on,
+            on_failure=self._handle_failure,
+            backoff_factor=self.backoff_factor,
+            initial_delay=self.initial_delay,
+            max_delay=self.max_delay,
+            jitter=self.jitter,
+        )
