@@ -6,6 +6,7 @@ import copy
 import datetime
 import hashlib
 import json
+import logging
 import re
 import warnings
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
@@ -66,6 +67,8 @@ from langchain_anthropic._client_utils import (
 from langchain_anthropic._compat import _convert_from_v1_to_anthropic
 from langchain_anthropic.data._profiles import _PROFILES
 from langchain_anthropic.output_parsers import extract_tool_calls
+
+logger = logging.getLogger(__name__)
 
 _message_type_lookups = {
     "human": "user",
@@ -588,7 +591,11 @@ def _format_messages(
                                 if input_:
                                     formatted_block["input"] = input_
                             except json.JSONDecodeError:
-                                pass
+                                logger.debug(
+                                    "Failed to parse partial_json "
+                                    "for streamed tool use block.",
+                                    exc_info=True,
+                                )
                         content.append(formatted_block)
                     elif block["type"] == "text":
                         text = block.get("text", "")

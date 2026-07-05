@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import logging
 import operator
 import os
 import re
@@ -20,6 +21,8 @@ from typing import Literal
 from langchain_core.tools import tool
 
 from langchain.agents.middleware.types import AgentMiddleware, AgentState, ContextT, ResponseT
+
+logger = logging.getLogger(__name__)
 
 
 def _is_within_root(candidate: Path, root: Path) -> bool:
@@ -296,6 +299,11 @@ class FilesystemFileSearchMiddleware(AgentMiddleware[AgentState[ResponseT], Cont
         try:
             base_full = self._validate_and_resolve_path(base_path)
         except ValueError:
+            logger.debug(
+                "Path validation failed for base_path %r in ripgrep "
+                "search, returning empty results.",
+                base_path,
+            )
             return {}
 
         if not base_full.exists():
@@ -342,6 +350,10 @@ class FilesystemFileSearchMiddleware(AgentMiddleware[AgentState[ResponseT], Cont
                         results[virtual_path] = []
                     results[virtual_path].append((line_num, line_text))
             except (json.JSONDecodeError, KeyError):
+                logger.debug(
+                    "Skipping malformed ripgrep output line: %r",
+                    line,
+                )
                 continue
 
         return results
@@ -353,6 +365,11 @@ class FilesystemFileSearchMiddleware(AgentMiddleware[AgentState[ResponseT], Cont
         try:
             base_full = self._validate_and_resolve_path(base_path)
         except ValueError:
+            logger.debug(
+                "Path validation failed for base_path %r in Python "
+                "search, returning empty results.",
+                base_path,
+            )
             return {}
 
         if not base_full.exists():
