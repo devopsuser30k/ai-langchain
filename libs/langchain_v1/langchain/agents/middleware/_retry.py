@@ -6,9 +6,16 @@ model and tool retry middleware implementations.
 
 from __future__ import annotations
 
+import asyncio
 import random
+import time
 from collections.abc import Callable
-from typing import Literal
+from typing import TYPE_CHECKING, Literal, TypeVar
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable
+
+T = TypeVar("T")
 
 # Type aliases
 RetryOn = tuple[type[Exception], ...] | Callable[[Exception], bool]
@@ -123,3 +130,127 @@ def calculate_delay(
         delay = max(0, delay)
 
     return delay
+
+
+def execute_with_retry(
+    func: Callable[[], T],
+    *,
+    max_retries: int,
+    retry_on: RetryOn,
+    on_failure: Callable[[Exception, int], T],
+    backoff_factor: float,
+    initial_delay: float,
+    max_delay: float,
+    jitter: bool,
+) -> T:
+    """Run a callable, retrying on failure with exponential backoff.
+
+    Args:
+        func: Zero-argument callable to execute. Called once per attempt.
+        max_retries: Maximum number of retry attempts after the initial call.
+        retry_on: Either a tuple of exception types to retry on, or a callable
+            that takes an exception and returns `True` if it should be retried.
+        on_failure: Callback invoked with the exception and the number of
+            attempts made when retries are exhausted or the exception is not
+            retryable. Its return value becomes the return value of this
+            function. It may also re-raise to propagate the failure.
+        backoff_factor: Multiplier for exponential backoff.
+        initial_delay: Initial delay in seconds before first retry.
+        max_delay: Maximum delay in seconds between retries.
+        jitter: Whether to add random jitter to delay to avoid thundering herd.
+
+    Returns:
+        The result of `func` on success, or the result of `on_failure`.
+
+    Raises:
+        RuntimeError: If the retry loop completes without returning. This
+            should not happen.
+    """
+    for attempt in range(max_retries + 1):
+        try:
+            return func()
+        except Exception as exc:
+            attempts_made = attempt + 1  # attempt is 0-indexed
+
+            # Handle failure immediately if the exception is not retryable or
+            # no retries remain.
+            if not should_retry_exception(exc, retry_on) or attempt >= max_retries:
+                return on_failure(exc, attempts_made)
+
+            delay = calculate_delay(
+                attempt,
+                backoff_factor=backoff_factor,
+                initial_delay=initial_delay,
+                max_delay=max_delay,
+                jitter=jitter,
+            )
+            if delay > 0:
+                time.sleep(delay)
+
+    # Unreachable: loop always returns via func success or on_failure
+    msg = "Unexpected: retry loop completed without returning"
+    raise RuntimeError(msg)
+
+
+async def aexecute_with_retry(
+    func: Callable[[], Awaitable[T]],
+    *,
+    max_retries: int,
+    retry_on: RetryOn,
+    on_failure: Callable[[Exception, int], T],
+    backoff_factor: float,
+    initial_delay: float,
+    max_delay: float,
+    jitter: bool,
+) -> T:
+    """Run an async callable, retrying on failure with exponential backoff.
+
+    Async counterpart to `execute_with_retry`. See that function for argument
+    semantics; the only difference is that `func` returns an awaitable and
+    delays are awaited via `asyncio.sleep`.
+
+    Args:
+        func: Zero-argument callable returning an awaitable. Awaited once per
+            attempt.
+        max_retries: Maximum number of retry attempts after the initial call.
+        retry_on: Either a tuple of exception types to retry on, or a callable
+            that takes an exception and returns `True` if it should be retried.
+        on_failure: Callback invoked with the exception and the number of
+            attempts made when retries are exhausted or the exception is not
+            retryable.
+        backoff_factor: Multiplier for exponential backoff.
+        initial_delay: Initial delay in seconds before first retry.
+        max_delay: Maximum delay in seconds between retries.
+        jitter: Whether to add random jitter to delay to avoid thundering herd.
+
+    Returns:
+        The result of `func` on success, or the result of `on_failure`.
+
+    Raises:
+        RuntimeError: If the retry loop completes without returning. This
+            should not happen.
+    """
+    for attempt in range(max_retries + 1):
+        try:
+            return await func()
+        except Exception as exc:
+            attempts_made = attempt + 1  # attempt is 0-indexed
+
+            # Handle failure immediately if the exception is not retryable or
+            # no retries remain.
+            if not should_retry_exception(exc, retry_on) or attempt >= max_retries:
+                return on_failure(exc, attempts_made)
+
+            delay = calculate_delay(
+                attempt,
+                backoff_factor=backoff_factor,
+                initial_delay=initial_delay,
+                max_delay=max_delay,
+                jitter=jitter,
+            )
+            if delay > 0:
+                await asyncio.sleep(delay)
+
+    # Unreachable: loop always returns via func success or on_failure
+    msg = "Unexpected: retry loop completed without returning"
+    raise RuntimeError(msg)
